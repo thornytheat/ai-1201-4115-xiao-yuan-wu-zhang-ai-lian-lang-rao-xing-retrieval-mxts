@@ -85,3 +85,25 @@ class TestLiveWorkflow(CatalogCase):
         replay = self.leg_request_body(request_id='shared-preview')
         replies = [self.call('/api/campus/route', replay)[0] for _ in range(36)]
         self.assertEqual(replies, [200] * 36)
+
+    def test_route_sheet_renewal_runs_through_the_lookup_endpoint(self):
+        original = self.call('/api/campus/route', self.leg_request_body(request_id='live-original'))[1]
+        top = original['items'][0]
+        renewal = self.leg_request_body(request_id='live-renewal', previous='live-original')
+        renewal['options'] = dict(renewal['options']) | {
+            'renewal': {'route': top['accessible_route'], 'reached_at': 'arcade'}}
+        status, issued = self.call('/api/campus/route', renewal)
+        self.assertEqual(status, 200)
+        self.assertEqual(issued['renewal_withdrawal']['renewed_from'], 'live-original')
+        self.assertEqual(issued['renewal_withdrawal']['walked_m'], 45)
+        self.assertIn('receipt', issued)
+        # 同 request_id 重放返回同一张续签单。
+        self.assertEqual(self.call('/api/campus/route', renewal)[1], issued)
+
+    def test_renewal_with_an_off_route_point_returns_structured_error(self):
+        self.call('/api/campus/route', self.leg_request_body(request_id='live-parent'))
+        renewal = self.leg_request_body(request_id='live-bad-renewal', previous='live-parent')
+        renewal['options'] = dict(renewal['options']) | {
+            'renewal': {'route': 'ramp-east->colonnade', 'reached_at': 'south'}}
+        status, complaint = self.call('/api/campus/route', renewal)
+        self.assertEqual((status, complaint['error']), (422, 'renewal-location-unknown'))

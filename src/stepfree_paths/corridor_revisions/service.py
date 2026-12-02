@@ -82,6 +82,43 @@ class AccessSegmentRegister:
                 raise Rejected('invalid-rollback', 'A revision can only be restored from an earlier publication')
             return branch_leg_release(store, leg_head, leg_requested, command, leg_token, {'rollback_from': leg_head}, load_leg_policy(store, leg_requested))
 
+    def commit_renewal_withdrawals(self, store, leg_head, operation_id, walked_segment_ids):
+        # 已走路段永久撤下：写入 blocked_objects，目录任何版本都不再保留，回滚也无法恢复。
+        command = leg_fingerprint(['renew-withdraw', operation_id, tuple(sorted(walked_segment_ids))])
+        replayed = replay_command(store, operation_id, command)
+        if replayed is not None:
+            return replayed
+        current_leg = check_leg_base(store, leg_head)
+        metrics = {'renewal_withdrawn': len(walked_segment_ids)}
+        record = branch_leg_release(store, current_leg, current_leg, command, operation_id,
+                                    metrics, load_leg_policy(store, current_leg))
+        update_access_segment_records(store, record['revision'], (), walked_segment_ids,
+                                      walked_segment_ids, self.compile_terms)
+        return record
+
+    def decide_renewal(self, mobility_route_need, leg_request_body, renew):
+        leg_payload = leg_fingerprint(leg_request_body)
+        reader = mobility_route_need.actor.owner_key
+        with self.chain.open_leg_transaction(append=True) as store:
+            leg_head = latest_leg_release(store)
+            if not leg_head:
+                raise Rejected('catalog-empty', 'No changes have been published yet', 503)
+            former = store.execute('SELECT principal,content,evaluated_head,statement FROM issued WHERE request=?',
+                                   (mobility_route_need.leg_token,)).fetchone()
+            if former is not None:
+                if former[:3] != (reader, leg_payload, leg_head):
+                    raise Rejected('decision-id-in-use', 'The prior decision has different inputs or a different head', 409)
+                return decode(former[3])
+            if mobility_route_need.previous is None:
+                raise Rejected('renewal-parent-missing', 'a renewal must reference the previous route sheet via previous', 422)
+            previous = store.execute('SELECT statement FROM issued WHERE request=? AND principal=?',
+                                     (mobility_route_need.previous, reader)).fetchone()
+            parent = decode(previous[0]) if previous else None
+            statement, evaluated_head = renew(store, leg_head, parent)
+            store.execute('INSERT INTO issued VALUES (?,?,?,?,?)',
+                          (mobility_route_need.leg_token, reader, leg_payload, evaluated_head, encode(statement)))
+        return statement
+
     def decide(self, mobility_route_need, leg_request_body, evaluate_leg):
         leg_payload = leg_fingerprint(leg_request_body)
         reader = mobility_route_need.actor.owner_key

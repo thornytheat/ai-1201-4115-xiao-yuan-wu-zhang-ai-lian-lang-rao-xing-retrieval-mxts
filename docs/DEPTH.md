@@ -15,6 +15,7 @@
 | M5 门禁时段 | 门禁时段 | `/api/campus/route` | `src/stepfree_paths/gate_windows/contracts.py` `src/stepfree_paths/gate_windows/observations.py` `src/stepfree_paths/gate_windows/service.py` | `tests/test_gate_windows.py` |
 | M6 绕行优先级 | 绕行优先级 | `/api/campus/route` | `src/stepfree_paths/safe_detours/contracts.py` `src/stepfree_paths/safe_detours/selection.py` `src/stepfree_paths/safe_detours/service.py` | `tests/test_safe_detours.py` |
 | M7 通行路线单 | 通行路线单 | `/api/campus/route` | `src/stepfree_paths/route_sheet/contracts.py` `src/stepfree_paths/route_sheet/receipt.py` `src/stepfree_paths/route_sheet/service.py` | `tests/test_route_sheet.py` |
+| M8 途中续签 | 途中续签路线单与已走路段永久撤下 | `/api/campus/route` | `src/stepfree_paths/route_renewal/contracts.py` `src/stepfree_paths/route_renewal/service.py` `src/stepfree_paths/corridor_revisions/service.py` | `tests/test_route_renewal.py` |
 
 ## 边界条件与证据
 
@@ -27,3 +28,5 @@
 | TRAP-42 | 观察数据发生在请求以后 | 未来记录抬高线上值 | 观测和接收时间同时对齐 | `src/stepfree_paths/gate_windows/observations.py` | `tests/test_gate_windows.py::TestOperationalSignals::test_invalid_source_clock_is_excluded` |
 | TRAP-32 | 无效排序数值 | NaN 破坏顺序和 JSON | 在排序前拦截非有限值 | `src/stepfree_paths/safe_detours/selection.py` | `tests/test_safe_detours.py::TestLiveSelection::test_irrelevant_numeric_outlier_does_not_propagate` |
 | TRAP-19 | 异常发布中的业务前置条件 | 按正常流程继续下发项目 | 输出领域兜底或对应经核验的备用估算 | `src/stepfree_paths/route_sheet/receipt.py` | `tests/test_route_sheet.py::TestIssuedResult::test_malformed_input_yields_an_auditable_fallback` |
+| TRAP-21 | 续签报送点与原单不一致 | 凭任意到达点续签并重复使用已走边 | 先在原单节点序列上定位到达点，再永久撤下已走边 | `src/stepfree_paths/route_renewal/contracts.py` | `tests/test_route_renewal.py::TestRouteRenewal::test_reported_point_off_the_selected_route_is_returned` |
+| TRAP-22 | 续签用当前目录重测已走里程 | 封路或绕行后已走里程被改写 | 已走里程只累加原单 meters，已走边以 ban 语义撤下且回滚不可恢复 | `src/stepfree_paths/route_renewal/service.py` | `tests/test_route_renewal.py::TestRouteRenewal::test_walked_segments_are_permanently_withdrawn` |

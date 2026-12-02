@@ -29,6 +29,10 @@ curl -sf http://127.0.0.1:18214/api/campus/route \
 
 `seed`、`request`、`publish`、`rollback`、`health`、`routes`、`serve` 可通过 `python3 -m stepfree_paths --help` 查看。`--db` 指定持久化位置，默认 `var/catalog.sqlite`。Compose 数据存放在命名卷中，重建服务容器后仍有效。支持具备 pytest 的环境直接执行 `pytest -q`。
 
+## 途中续签
+
+师生持已签路线行至半途，可在同一检索入口续签一张到原终点的路线单：请求体在 `options.renewal` 携带原单路线 `route` 与实际到达点 `reached_at`，用 `previous` 引用原单 `request_id`，并给新的 `request_id`。到达点不在所选路线上时续签退回（422）；已走路段被永久撤下、回滚也不恢复，已走里程仍照原单记；封路后封闭段自动绕行，能接回原终点则接应人仍在原门口等，接不回则给出人工接应并要求另约接应点。字段与状态约定见 [docs/SPEC.md](docs/SPEC.md)。
+
 ## 使用说明
 
 - [接口、数据和发布约定](docs/SPEC.md)

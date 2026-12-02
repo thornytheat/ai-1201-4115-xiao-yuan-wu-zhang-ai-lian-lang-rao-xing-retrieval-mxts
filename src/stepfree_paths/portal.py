@@ -5,10 +5,12 @@ from .contracts import MobilityRouteNeed, decode
 from .corridor_revisions.service import AccessSegmentRegister
 from .waypoint_intake.service import parse_leg_query, review_navigate_dictionary
 from .walkway_graph.service import index_access_segment, retrieve_access_segments
-from .ramp_constraints.service import screen_access_segments, visible_access_segments 
-from .gate_windows.service import context_for_access_segments 
+from .ramp_constraints.service import screen_access_segments, visible_access_segments
+from .gate_windows.service import context_for_access_segments
 from .safe_detours.service import order_leg_matches
 from .route_sheet.service import write_route_sheet
+from .route_renewal.contracts import read_instruction
+from .route_renewal.service import perform_renewal
 
 TITLE = '校园无障碍连廊绕行检索'
 PACKAGE = 'stepfree_paths'
@@ -30,6 +32,12 @@ class AccessSegmentDesk:
 
     def search(self, leg_request_body, actor):
         mobility_route_need = MobilityRouteNeed.from_body(leg_request_body, actor)
+        renewal = read_instruction(mobility_route_need.options)
+        if renewal is not None:
+            return self.leg_registry.decide_renewal(
+                mobility_route_need, leg_request_body,
+                lambda store, leg_head, parent: perform_renewal(
+                    store, leg_head, parent, mobility_route_need, renewal, self.leg_registry))
 
         def evaluate_leg(leg_edition, traffic, prior_leg_receipt):
             leg_query = parse_leg_query(mobility_route_need, leg_edition.leg_rules)
